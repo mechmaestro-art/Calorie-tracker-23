@@ -28,7 +28,7 @@ export default function FoodList({
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-slate-900">{food.name}</p>
             <p className="text-xs text-slate-500">
-              {food.servingSize} · {food.calories} kcal · P{food.protein} C{food.carbs} F{food.fat}
+              {food.servingSize} - {food.calories} kcal - P{food.protein} C{food.carbs} F{food.fat}
             </p>
           </div>
           <span className="ml-3 flex h-7 w-7 flex-none items-center justify-center rounded-full bg-emerald-50 text-emerald-600 transition group-hover:bg-emerald-500 group-hover:text-white">

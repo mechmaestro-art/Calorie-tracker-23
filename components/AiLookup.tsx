@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { AiFoodItem, AiNutritionResult } from "@/lib/types";
 
 export default function AiLookup({
@@ -15,18 +15,56 @@ export default function AiLookup({
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AiNutritionResult | null>(null);
+  const [selectedIndexes, setSelectedIndexes] = useState<Set<number>>(new Set());
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const selectedItems = useMemo(() => {
+    if (!result) return [];
+    return result.items.filter((_, index) => selectedIndexes.has(index));
+  }, [result, selectedIndexes]);
+  const selectedTotal = useMemo(
+    () =>
+      selectedItems.reduce(
+        (total, item) => ({
+          calories: total.calories + item.calories,
+          protein: total.protein + item.protein,
+          carbs: total.carbs + item.carbs,
+          fat: total.fat + item.fat,
+        }),
+        { calories: 0, protein: 0, carbs: 0, fat: 0 }
+      ),
+    [selectedItems]
+  );
 
   function switchMode(next: "text" | "image") {
     setMode(next);
     setError(null);
     setResult(null);
+    setSelectedIndexes(new Set());
+  }
+
+  function setLookupResult(data: AiNutritionResult) {
+    setResult(data);
+    setSelectedIndexes(new Set(data.items.map((_, index) => index)));
+  }
+
+  function toggleItem(index: number) {
+    setSelectedIndexes((current) => {
+      const next = new Set(current);
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+      return next;
+    });
   }
 
   async function estimate() {
     setLoading(true);
     setError(null);
     setResult(null);
+    setSelectedIndexes(new Set());
     try {
       let res: Response;
       if (mode === "text") {
@@ -55,23 +93,24 @@ export default function AiLookup({
         return;
       }
       if (!data.items || data.items.length === 0) {
-        setError("Couldn't identify any foods. Try rephrasing or another photo.");
+        setError("Could not identify any foods. Try rephrasing or another photo.");
         return;
       }
-      setResult(data);
+      setLookupResult(data);
     } catch {
-      setError("Network error — is the app still running?");
+      setError("Network error - is the app still running?");
     } finally {
       setLoading(false);
     }
   }
 
-  async function addAll() {
-    if (!result) return;
+  async function addSelected() {
+    if (selectedItems.length === 0) return;
     setAdding(true);
     try {
-      await onAddItems(result.items);
+      await onAddItems(selectedItems);
       setResult(null);
+      setSelectedIndexes(new Set());
       setDescription("");
       setFile(null);
       if (fileRef.current) fileRef.current.value = "";
@@ -82,7 +121,6 @@ export default function AiLookup({
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-      {/* Mode toggle */}
       <div className="mb-3 inline-flex rounded-lg bg-slate-100 p-0.5 text-sm">
         <button
           onClick={() => switchMode("text")}
@@ -106,7 +144,6 @@ export default function AiLookup({
         </button>
       </div>
 
-      {/* Input */}
       {mode === "text" ? (
         <textarea
           value={description}
@@ -130,7 +167,7 @@ export default function AiLookup({
         disabled={loading}
         className="mt-3 w-full rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        {loading ? "Estimating…" : "Estimate nutrition"}
+        {loading ? "Estimating..." : "Estimate nutrition"}
       </button>
 
       {error && (
@@ -139,33 +176,43 @@ export default function AiLookup({
         </p>
       )}
 
-      {/* Preview */}
       {result && (
         <div className="mt-4 rounded-lg border border-slate-200">
           <ul className="divide-y divide-slate-100">
-            {result.items.map((item, i) => (
-              <li key={i} className="flex items-center justify-between gap-3 p-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-900">
-                    {item.name}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {item.servingSize} · P{item.protein} C{item.carbs} F{item.fat}
-                  </p>
-                </div>
-                <span className="flex-none text-sm font-semibold text-slate-700">
-                  {Math.round(item.calories)} kcal
-                </span>
-              </li>
-            ))}
+            {result.items.map((item, index) => {
+              const selected = selectedIndexes.has(index);
+              return (
+                <li key={`${item.name}-${index}`} className="flex items-center gap-3 p-3">
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={() => toggleItem(index)}
+                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                    aria-label={`Include ${item.name}`}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-900">
+                      {item.name}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {item.servingSize} - P{item.protein} C{item.carbs} F{item.fat}
+                    </p>
+                  </div>
+                  <span className="flex-none text-sm font-semibold text-slate-700">
+                    {Math.round(item.calories)} kcal
+                  </span>
+                </li>
+              );
+            })}
           </ul>
 
           <div className="flex items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-3 py-2">
             <span className="text-sm font-semibold text-slate-900">
-              Total: {Math.round(result.total.calories)} kcal
+              Selected: {Math.round(selectedTotal.calories)} kcal
             </span>
             <span className="text-xs text-slate-500">
-              P{result.total.protein} C{result.total.carbs} F{result.total.fat}
+              P{Math.round(selectedTotal.protein)} C{Math.round(selectedTotal.carbs)} F
+              {Math.round(selectedTotal.fat)}
             </span>
           </div>
 
@@ -175,18 +222,21 @@ export default function AiLookup({
 
           <div className="flex gap-2 p-3">
             <button
-              onClick={addAll}
-              disabled={adding}
-              className="flex-1 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:opacity-60"
+              onClick={addSelected}
+              disabled={adding || selectedItems.length === 0}
+              className="flex-1 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {adding
-                ? "Adding…"
-                : `Add ${result.items.length} ${
-                    result.items.length === 1 ? "item" : "items"
+                ? "Adding..."
+                : `Add ${selectedItems.length} ${
+                    selectedItems.length === 1 ? "item" : "items"
                   } to log`}
             </button>
             <button
-              onClick={() => setResult(null)}
+              onClick={() => {
+                setResult(null);
+                setSelectedIndexes(new Set());
+              }}
               className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
             >
               Discard

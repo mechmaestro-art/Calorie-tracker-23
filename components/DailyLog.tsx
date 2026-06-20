@@ -26,7 +26,7 @@ export default function DailyLog({
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-slate-900">{entry.name}</p>
             <p className="text-xs text-slate-500">
-              {entry.serving_size} · P{entry.protein} C{entry.carbs} F{entry.fat}
+              {entry.serving_size} - P{entry.protein} C{entry.carbs} F{entry.fat}
             </p>
           </div>
           <div className="flex flex-none items-center gap-3">
@@ -38,7 +38,7 @@ export default function DailyLog({
               aria-label={`Remove ${entry.name}`}
               className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 transition hover:bg-red-50 hover:text-red-500"
             >
-              ×
+              x
             </button>
           </div>
         </li>
